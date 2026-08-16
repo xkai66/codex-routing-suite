@@ -33,10 +33,13 @@
 
 两张截图像素差异 99.0%。都能作为黑洞展示页运行，但过程差异更明显：routed 收敛、自动完成验证并收尾；baseline 作品不差，却在验证阶段反复深挖。
 
+**baseline 截图**
 ![baseline](compare/baseline.png)
 
+**routed 截图**
 ![routed](compare/routed.png)
 
+**像素差异热力图（红色 = 两图不同像素，仅用于验证对比，不是功能效果图）**
 ![diff](compare/diff.png)
 
 也可以直接打开两个成品自己对比：
