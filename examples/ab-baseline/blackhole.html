@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#020306">
+<title>BLACK HOLE · 事件视界</title>
+<style>
+:root{
+  --ice:#c9ecff;
+  --cyan:#7fe7ff;
+  --amber:#ff9b54;
+  --crimson:#ff5e6c;
+  --line:rgba(136,196,255,.16);
+  --panel:rgba(4,9,16,.44);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  overflow:hidden;
+  background:#020306;
+  color:#d7eaff;
+  font-family:"Segoe UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+canvas{
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  display:block;
+  touch-action:none;
+  cursor:grab;
+}
+canvas.dragging{cursor:grabbing}
+.hud{
+  position:fixed;
+  z-index:5;
+  pointer-events:none;
+  user-select:none;
+}
+.top-left{left:28px;top:26px}
+.top-right{right:26px;top:26px;text-align:right}
+.bottom-left{left:28px;bottom:24px;pointer-events:auto}
+.bottom-right{right:28px;bottom:26px;text-align:right}
+.brand{
+  display:flex;
+  align-items:center;
+  gap:14px;
+  padding-left:16px;
+  border-left:2px solid rgba(127,231,255,.55);
+  text-shadow:0 2px 18px rgba(0,0,0,.9);
+}
+.brand .mark{
+  width:38px;height:38px;
+  border:1px solid rgba(160,220,255,.28);
+  display:grid;place-items:center;
+  clip-path:polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,9px 100%,0 calc(100% - 9px));
+}
+.brand .mark svg{width:22px;height:22px;stroke:var(--cyan);filter:drop-shadow(0 0 6px rgba(127,231,255,.5))}
+.brand h1{
+  margin:0;
+  font-size:15px;
+  font-weight:600;
+  letter-spacing:.34em;
+  color:#eaf7ff;
+}
+.brand p{
+  margin:5px 0 0;
+  font-size:11px;
+  letter-spacing:.18em;
+  color:rgba(190,225,255,.66);
+}
+.panel{
+  display:inline-block;
+  min-width:236px;
+  padding:12px 14px 11px;
+  text-align:left;
+  background:var(--panel);
+  border:1px solid var(--line);
+  backdrop-filter:blur(14px) saturate(1.2);
+  -webkit-backdrop-filter:blur(14px) saturate(1.2);
+  box-shadow:0 12px 40px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.04);
+  clip-path:polygon(0 0,calc(100% - 11px) 0,100% 11px,100% 100%,11px 100%,0 calc(100% - 11px));
+}
+.panel-head{
+  display:flex;align-items:center;gap:8px;
+  font-size:10px;
+  letter-spacing:.22em;
+  color:var(--ice);
+  border-bottom:1px solid rgba(136,196,255,.12);
+  padding-bottom:8px;
+  margin-bottom:9px;
+}
+.panel-head em{
+  margin-left:auto;
+  font-style:normal;
+  font-size:9px;
+  letter-spacing:.14em;
+  color:rgba(255,155,84,.8);
+}
+.dot{
+  width:6px;height:6px;border-radius:50%;
+  background:var(--amber);
+  box-shadow:0 0 8px var(--amber);
+  animation:pulse 1.6s ease-in-out infinite;
+}
+.dot.live{background:var(--crimson);box-shadow:0 0 8px var(--crimson)}
+@keyframes pulse{50%{opacity:.35}}
+.metrics{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px 18px;
+}
+.metric{display:flex;justify-content:space-between;gap:14px;font-size:10px}
+.metric span{color:rgba(150,195,235,.6);letter-spacing:.12em;white-space:nowrap}
+.metric b{font-family:"Cascadia Mono","Consolas","SFMono-Regular",monospace;font-weight:500;color:#e3f3ff;white-space:nowrap}
+.reticle{
+  position:fixed;
+  left:50%;top:50%;
+  z-index:4;
+  width:58px;height:58px;
+  transform:translate(-50%,-50%);
+  pointer-events:none;
+  opacity:.55;
+  filter:drop-shadow(0 0 8px rgba(127,231,255,.25));
+}
+.reticle::before,.reticle::after{
+  content:"";
+  position:absolute;
+  background:rgba(180,225,255,.42);
+}
+.reticle::before{left:50%;top:0;width:1px;height:100%}
+.reticle::after{top:50%;left:0;height:1px;width:100%}
+.reticle i{
+  position:absolute;
+  left:8px;top:8px;right:8px;bottom:8px;
+  border:1px solid rgba(170,220,255,.28);
+  border-radius:50%;
+}
+.reticle i::before,.reticle i::after{
+  content:"";
+  position:absolute;
+  width:5px;height:5px;
+  border-color:rgba(127,231,255,.65);
+  border-style:solid;
+}
+.reticle i::before{left:-1px;top:-1px;border-width:1px 0 0 1px}
+.reticle i::after{right:-1px;bottom:-1px;border-width:0 1px 1px 0}
+.ctl{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:9px 11px;
+  background:var(--panel);
+  border:1px solid var(--line);
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+  box-shadow:0 10px 34px rgba(0,0,0,.34);
+  clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px));
+}
+.ctl-btn{
+  position:relative;
+  width:40px;height:40px;
+  display:grid;place-items:center;
+  background:rgba(10,20,32,.5);
+  color:rgba(170,215,255,.72);
+  border:1px solid rgba(136,196,255,.18);
+  cursor:pointer;
+  padding:0;
+  transition:color .2s,border-color .2s,background .2s,transform .15s;
+}
+.ctl-btn:hover{color:#fff;border-color:rgba(127,231,255,.65);background:rgba(20,38,58,.7);box-shadow:0 0 16px rgba(127,231,255,.16)}
+.ctl-btn:active{transform:scale(.94)}
+.ctl-btn.active{color:var(--cyan);border-color:rgba(127,231,255,.6);box-shadow:inset 0 0 14px rgba(127,231,255,.12),0 0 14px rgba(127,231,255,.14)}
+.ctl-btn svg{width:19px;height:19px}
+.ctl-btn .state{
+  position:absolute;
+  right:4px;bottom:4px;
+  width:4px;height:4px;
+  border-radius:50%;
+  background:transparent;
+}
+.ctl-btn.active .state{background:var(--cyan);box-shadow:0 0 6px var(--cyan)}
+.ctl-sep{width:1px;height:24px;background:rgba(136,196,255,.16)}
+.ctl-slider{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  padding:0 8px;
+  height:40px;
+  border:1px solid rgba(136,196,255,.12);
+}
+.ctl-slider span{
+  font-size:9px;
+  letter-spacing:.16em;
+  color:rgba(150,195,235,.62);
+}
+.ctl-slider input{
+  width:104px;
+  accent-color:var(--amber);
+  cursor:pointer;
+}
+.telemetry{
+  font-family:"Cascadia Mono","Consolas","SFMono-Regular",monospace;
+  font-size:10px;
+  letter-spacing:.14em;
+  color:rgba(185,220,250,.74);
+  text-shadow:0 2px 12px rgba(0,0,0,.9);
+  line-height:1.9;
+}
+.telemetry b{color:#fff;font-weight:600}
+.loading{
+  position:fixed;
+  inset:0;
+  z-index:20;
+  background:#020306;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:18px;
+  color:rgba(190,225,255,.75);
+  font-size:11px;
+  letter-spacing:.32em;
+  text-indent:.32em;
+  transition:opacity .9s ease,visibility .9s;
+  opacity:1;
+  visibility:visible;
+}
+.loading.done{opacity:0;visibility:hidden}
+.ring{
+  width:58px;height:58px;
+  border-radius:50%;
+  border:1px solid rgba(127,231,255,.14);
+  border-top-color:var(--cyan);
+  border-right-color:var(--amber);
+  box-shadow:0 0 24px rgba(127,231,255,.12), inset 0 0 24px rgba(255,155,84,.06);
+  animation:spin 1.1s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.fail{
+  position:fixed;
+  inset:0;
+  z-index:30;
+  background:#020306;
+  color:#ff8090;
+  display:grid;
+  place-items:center;
+  font-size:13px;
+  letter-spacing:.08em;
+}
+@media (max-width:760px){
+  .top-left{left:16px;top:16px}
+  .top-right{right:14px;top:16px;transform:scale(.86);transform-origin:top right}
+  .bottom-left{left:14px;bottom:16px}
+  .bottom-right{right:14px;bottom:16px}
+  .brand{padding-left:10px}
+  .brand h1{letter-spacing:.22em;font-size:13px}
+  .ctl-slider input{width:78px}
+}
+@media (max-width:560px){
+  .top-right,.bottom-right{display:none}
+  .ctl{transform:scale(.92);transform-origin:left bottom}
+}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<header class="hud top-left">
+  <div class="brand">
+    <div class="mark">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.3" stroke-linecap="round">
+        <circle cx="12" cy="12" r="3.2"/>
+        <ellipse cx="12" cy="12" rx="10.5" ry="4.2" transform="rotate(-24 12 12)"/>
+        <path d="M12 1.8v3M12 19.2v3M1.8 12h3M19.2 12h3"/>
+      </svg>
+    </div>
+    <div>
+      <h1>BLACK HOLE</h1>
+      <p>事件视界 · 引力透镜实时渲染</p>
+    </div>
+  </div>
+</header>
+
+<aside class="hud top-right">
+  <div class="panel">
+    <div class="panel-head"><span class="dot"></span> EVENT HORIZON <em>LIVE</em></div>
+    <div class="metrics">
+      <div class="metric"><span>MASS</span><b>6.2×10<sup>9</sup> M☉</b></div>
+      <div class="metric"><span>SPIN</span><b>0.98 c</b></div>
+      <div class="metric"><span>R<sub>H</sub></span><b>1.00 R<sub>g</sub></b></div>
+      <div class="metric"><span>PHOTON</span><b>1.50 R<sub>g</sub></b></div>
+      <div class="metric"><span>SHADOW</span><b>2.60 R<sub>g</sub></b></div>
+      <div class="metric"><span>DISK</span><b>2.1–7.6 R<sub>g</sub></b></div>
+    </div>
+  </div>
+</aside>
+
+<div class="reticle" aria-hidden="true"><i></i></div>
+
+<footer class="hud bottom-left">
+  <div class="ctl">
+    <button id="autoBtn" class="ctl-btn active" aria-label="自动环绕" title="自动环绕">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+        <circle cx="12" cy="12" r="2"/>
+        <path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2"/>
+        <path d="M12 3.5a8.5 8.5 0 1 1-8.5 8.5"/>
+      </svg>
+      <i class="state"></i>
+    </button>
+    <div class="ctl-sep"></div>
+    <div class="ctl-slider" title="时间流速">
+      <span>TIME</span>
+      <input id="timeRange" type="range" min="0" max="2" step="0.01" value="0.55" aria-label="时间流速">
+    </div>
+    <div class="ctl-sep"></div>
+    <button id="resetBtn" class="ctl-btn" aria-label="复位视角" title="复位视角">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+        <path d="M3 3v5h5"/>
+      </svg>
+    </button>
+  </div>
+</footer>
+
+<div class="hud bottom-right">
+  <div id="telemetry" class="telemetry">
+    FPS <b id="fpsVal">--</b><br>
+    AZ <b id="azVal">--</b> · EL <b id="elVal">--</b> · R <b id="rVal">--</b>
+  </div>
+</div>
+
+<div id="loading" class="loading"><div class="ring"></div><div>建立引力场模型</div></div>
+
+<script>
+"use strict";
+(() => {
+const canvas = document.getElementById("scene");
+const gl = canvas.getContext("webgl2", {
+  antialias:false,
+  alpha:false,
+  depth:false,
+  stencil:false,
+  preserveDrawingBuffer:true,
+  powerPreference:"high-performance"
+});
+
+const fail = (msg) => {
+  const div = document.createElement("div");
+  div.className = "fail";
+  div.textContent = msg;
+  document.body.appendChild(div);
+};
+if (!gl) {
+  fail("当前环境不支持 WebGL2，黑洞渲染无法启动。");
+  return;
+}
+
+const VS = `#version 300 es
+layout(location=0) in vec2 aPos;
+out vec2 vUv;
+void main(){
+  vUv = aPos * 0.5 + 0.5;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}`;
+
+const SCENE_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform vec3 uCamPos;
+uniform vec3 uRight;
+uniform vec3 uUp;
+uniform vec3 uFwd;
+uniform vec2 uRes;
+uniform float uTime;
+uniform float uFov;
+
+const int MAX_STEPS = 176;
+
+float hash13(vec3 p){
+  p = fract(p * 0.1031);
+  p += dot(p, p.zyx + 31.32);
+  return fract((p.x + p.y) * p.z);
+}
+float hash12(vec2 p){
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float vnoise(vec3 p){
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash13(i);
+  float b = hash13(i + vec3(1.0,0.0,0.0));
+  float c = hash13(i + vec3(0.0,1.0,0.0));
+  float d = hash13(i + vec3(1.0,1.0,0.0));
+  float e = hash13(i + vec3(0.0,0.0,1.0));
+  float g = hash13(i + vec3(1.0,0.0,1.0));
+  float h = hash13(i + vec3(0.0,1.0,1.0));
+  float k = hash13(i + vec3(1.0,1.0,1.0));
+  return mix(mix(mix(a,b,f.x), mix(c,d,f.x), f.y),
+             mix(mix(e,g,f.x), mix(h,k,f.x), f.y), f.z);
+}
+float fbm(vec3 p){
+  float v = 0.0;
+  float amp = 0.52;
+  for (int i = 0; i < 4; i++){
+    v += amp * vnoise(p);
+    p = p * 2.03 + vec3(11.7, 5.2, 19.3);
+    amp *= 0.5;
+  }
+  return v;
+}
+
+vec3 nebula(vec3 d){
+  float ang = atan(d.z, d.x);
+  float lat = asin(clamp(d.y, -1.0, 1.0));
+  float n1 = fbm(d * 2.7 + vec3(7.1, -1.4, 3.3) + 0.012 * uTime);
+  float n2 = fbm(d * 5.4 - vec3(2.2, 3.4, 1.1) - 0.009 * uTime);
+  vec3 col = vec3(0.006, 0.011, 0.028);
+  float g1 = smoothstep(0.35, 0.72, n1);
+  float g2 = smoothstep(0.42, 0.80, n2);
+  col += vec3(0.030, 0.074, 0.182) * g1;
+  col += vec3(0.135, 0.045, 0.130) * g2;
+  col += vec3(0.020, 0.115, 0.125) * g1 * g2;
+  float bandY = d.y * 0.66 + 0.16 * sin(ang * 3.0 + 1.3) * cos(lat * 2.2);
+  float band = exp(-bandY * bandY * 46.0);
+  col += vec3(0.05, 0.095, 0.165) * (0.22 + 0.78 * g1) * band;
+  col += vec3(0.035, 0.025, 0.010) * smoothstep(0.62, 0.9, n1) * band;
+  return col;
+}
+
+vec3 stars(vec3 d){
+  vec3 col = vec3(0.0);
+  vec2 uv = vec2(atan(d.z, d.x), asin(clamp(d.y, -1.0, 1.0)));
+  uv *= 96.0;
+  vec2 cell = floor(uv);
+  for (int i = -1; i <= 1; i++){
+    for (int j = -1; j <= 1; j++){
+      vec2 c = cell + vec2(float(i), float(j));
+      float h = hash12(c);
+      if (h > 0.020) continue;
+      vec2 off = vec2(hash12(c + 19.19), hash12(c + 7.73));
+      off = off * 0.9 + 0.05;
+      vec2 sp = c + off - 0.5;
+      vec2 dd = uv - sp;
+      float dist = length(dd) * 0.38;
+      if (dist > 1.0) continue;
+      float core = pow(max(0.0, 1.0 - dist), 22.0);
+      float bright = core * (0.28 + 2.7 * h);
+      float tw = 0.70 + 0.30 * sin(uTime * (0.8 + 3.2 * h) + h * 113.0);
+      vec3 tint = mix(vec3(0.84, 0.90, 1.0), vec3(1.0, 0.96, 0.82), h);
+      tint = mix(tint, vec3(0.70, 0.80, 1.0), hash12(c + 31.77));
+      col += tint * bright * tw;
+      if (dist < 0.09){
+        col += vec3(0.09, 0.12, 0.20) * smoothstep(0.09, 0.0, dist) * 0.28;
+      }
+    }
+  }
+  return col;
+}
+
+vec3 diskEmit(vec3 p, vec3 dir, float t){
+  float r = length(p.xz);
+  if (r < 2.12 || r > 7.6 || abs(p.y) > 0.16) return vec3(0.0);
+  float k = smoothstep(7.6, 2.12, r);
+  float h = mix(0.075, 0.018, k) + 0.008;
+  float vertical = exp(-(p.y * p.y) / (2.0 * h * h));
+  float ang = atan(p.z, p.x);
+  float rings = 0.5 + 0.5 * sin(ang * 7.0 - t * 4.6 + r * 4.0 + 1.7 * sin(ang * 3.0 + r * 2.1));
+  float feed = 0.55 + 0.45 * pow(max(0.0, rings), 1.8);
+  float accr = 0.35 + 0.85 * exp(-(r - 2.26) * (r - 2.26) * 2.6);
+  float radial = 3.4 * pow(2.12 / r, 2.0);
+  vec3 cold = vec3(0.14, 0.055, 0.025);
+  vec3 warm = vec3(1.0, 0.58, 0.20);
+  vec3 hot = vec3(1.0, 0.93, 0.86);
+  vec3 color = mix(cold, warm, k);
+  color = mix(color, hot, smoothstep(0.30, 0.12, 2.12 / r));
+  float beta = sqrt(min(0.92, 0.72 / r));
+  vec3 vel = vec3(-p.z, 0.0, p.x) / max(r, 0.001) * beta;
+  float dop = 1.0 / max(0.06, 1.0 + dot(vel, dir) * 1.25);
+  float lamp = 0.42 + 0.58 * pow(abs(sin(ang - t * 0.55)), 0.42);
+  return color * vertical * feed * radial * (0.18 + 0.46 * accr) * dop * lamp;
+}
+
+void main(){
+  vec2 uv = vUv * 2.0 - 1.0;
+  float aspect = uRes.x / uRes.y;
+  vec3 dir = normalize(uFwd + uFov * (uv.x * aspect * uRight + uv.y * uUp));
+  vec3 pos = uCamPos;
+  vec3 col = vec3(0.0);
+  float trans = 1.0;
+  bool swallowed = false;
+
+  for (int i = 0; i < MAX_STEPS; i++){
+    float r = length(pos);
+    if (r < 0.92){
+      swallowed = true;
+      col += vec3(0.0006, 0.0003, 0.0011);
+      break;
+    }
+    if (r > 26.0) break;
+
+    float ds = clamp(0.008 + r * 0.020, 0.010, 0.235);
+    vec3 disk = diskEmit(pos, dir, uTime);
+    if (dot(disk, disk) > 1e-7){
+      col += disk * ds * trans * 0.62;
+      float dust = clamp((r - 2.12) / 5.48, 0.0, 1.0);
+      trans *= exp(-(0.08 + 0.9 * (1.0 - dust)) * ds);
+    }
+    if (r < 3.4){
+      float halo = exp(-(r - 1.12) * 1.5);
+      col += vec3(0.024, 0.005, 0.008) * halo * trans * 0.6;
+    }
+
+    dir = normalize(dir - (pos / (r * r * r)) * ds);
+    pos += dir * ds;
+  }
+
+  if (!swallowed){
+    col += (nebula(dir) + stars(dir)) * trans;
+  }
+
+  col = clamp(col, 0.0, 8.0);
+  outColor = vec4(col, 1.0);
+}`;
+
+const BRIGHT_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D uTex;
+void main(){
+  vec3 c = texture(uTex, vUv).rgb;
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float boost = smoothstep(0.58, 1.35, l);
+  outColor = vec4(c * boost * 1.15, 1.0);
+}`;
+
+const BLUR_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D uTex;
+uniform vec2 uDir;
+void main(){
+  vec2 du = uDir / vec2(textureSize(uTex, 0));
+  vec3 sum = texture(uTex, vUv).rgb * 0.227027;
+  sum += texture(uTex, vUv + du * 1.3846153846).rgb * 0.3162162162;
+  sum += texture(uTex, vUv - du * 1.3846153846).rgb * 0.3162162162;
+  sum += texture(uTex, vUv + du * 3.2307692308).rgb * 0.0702702703;
+  sum += texture(uTex, vUv - du * 3.2307692308).rgb * 0.0702702703;
+  outColor = vec4(sum, 1.0);
+}`;
+
+const FINAL_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D uScene;
+uniform sampler2D uBloom;
+uniform sampler2D uBloom2;
+uniform vec2 uRes;
+uniform float uTime;
+uniform float uExposure;
+float hash12(vec2 p){
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+void main(){
+  vec2 cc = vUv - 0.5;
+  float ca = (0.0012 + 0.0022 * dot(cc, cc)) * min(uRes.x / 900.0, 1.6);
+  vec3 scene;
+  scene.r = texture(uScene, vUv + cc * ca).r;
+  scene.g = texture(uScene, vUv).g;
+  scene.b = texture(uScene, vUv - cc * ca).b;
+  vec3 bloom = texture(uBloom, vUv).rgb * 0.42 + texture(uBloom2, vUv).rgb * 0.58;
+  vec3 col = scene + bloom * 0.9;
+  col *= uExposure;
+  col = col / (1.0 + col * 0.8);
+  col = pow(max(col, vec3(0.0)), vec3(0.4545));
+  float vig = 1.0 - 0.44 * pow(length(cc), 2.4);
+  float grain = (hash12(gl_FragCoord.xy + uTime * 17.0) - 0.5) * 0.018;
+  col += grain;
+  col *= vig;
+  outColor = vec4(col, 1.0);
+}`;
+
+function compile(type, src){
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src);
+  gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)){
+    const log = gl.getShaderInfoLog(sh);
+    gl.deleteShader(sh);
+    throw new Error(log);
+  }
+  return sh;
+}
+function makeProgram(vs, fs){
+  const v = compile(gl.VERTEX_SHADER, vs);
+  const f = compile(gl.FRAGMENT_SHADER, fs);
+  const p = gl.createProgram();
+  gl.attachShader(p, v);
+  gl.attachShader(p, f);
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)){
+    throw new Error(gl.getProgramInfoLog(p));
+  }
+  gl.deleteShader(v);
+  gl.deleteShader(f);
+  return p;
+}
+
+let sceneProg, brightProg, blurProg, finalProg;
+try {
+  sceneProg = makeProgram(VS, SCENE_FS);
+  brightProg = makeProgram(VS, BRIGHT_FS);
+  blurProg = makeProgram(VS, BLUR_FS);
+  finalProg = makeProgram(VS, FINAL_FS);
+} catch (err) {
+  fail("着色器编译失败：" + (err && err.message ? err.message : err));
+  return;
+}
+
+const hdrExt = gl.getExtension("EXT_color_buffer_float") ||
+               gl.getExtension("EXT_color_buffer_half_float");
+
+function makeFBO(w, h){
+  w = Math.max(2, w | 0);
+  h = Math.max(2, h | 0);
+  let internal = gl.RGBA16F;
+  let dtype = gl.HALF_FLOAT;
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  if (!hdrExt){ internal = gl.RGBA8; dtype = gl.UNSIGNED_BYTE; }
+  gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, gl.RGBA, dtype, null);
+  const fb = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+  if (status !== gl.FRAMEBUFFER_COMPLETE && hdrExt){
+    gl.deleteTexture(tex);
+    gl.deleteFramebuffer(fb);
+    internal = gl.RGBA8;
+    dtype = gl.UNSIGNED_BYTE;
+    const tex2 = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex2);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, gl.RGBA, dtype, null);
+    const fb2 = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb2);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex2, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { fb:fb2, tex:tex2, w, h };
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return { fb, tex, w, h };
+}
+
+const quad = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+const vao = gl.createVertexArray();
+gl.bindVertexArray(vao);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+gl.bindVertexArray(null);
+
+const u = (prog, name) => gl.getUniformLocation(prog, name);
+function bindTex(unit, tex){
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+}
+function drawQuad(prog){
+  gl.bindVertexArray(vao);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindVertexArray(null);
+}
+
+let sceneFbo = null, bloomA = null, bloomB = null, bloomC = null, bloomD = null;
+let renderScale = 0.72;
+let cw = 0, ch = 0, sceneW = 0, sceneH = 0;
+
+function rebuildFB(){
+  sceneFbo = makeFBO(sceneW, sceneH);
+  const bw = Math.max(2, Math.floor(sceneW * 0.5));
+  const bh = Math.max(2, Math.floor(sceneH * 0.5));
+  bloomA = makeFBO(bw, bh);
+  bloomB = makeFBO(bw, bh);
+  bloomC = makeFBO(Math.max(2, Math.floor(bw * 0.5)), Math.max(2, Math.floor(bh * 0.5)));
+  bloomD = makeFBO(Math.max(2, Math.floor(bw * 0.5)), Math.max(2, Math.floor(bh * 0.5)));
+}
+
+function resize(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.4);
+  cw = Math.max(2, Math.floor(window.innerWidth * dpr));
+  ch = Math.max(2, Math.floor(window.innerHeight * dpr));
+  canvas.width = cw;
+  canvas.height = ch;
+  sceneW = Math.max(2, Math.floor(cw * renderScale));
+  sceneH = Math.max(2, Math.floor(ch * renderScale));
+  rebuildFB();
+}
+
+const cam = {
+  theta: -0.62,
+  phi: 0.30,
+  dist: 8.4,
+  tdist: 8.4,
+  fov: Math.tan(29 * Math.PI / 180)
+};
+let time = 0;
+let timeScale = parseFloat(document.getElementById("timeRange").value);
+let auto = true;
+let dragging = false;
+let lastX = 0, lastY = 0;
+let lastNow = performance.now();
+let frames = 0, fpsClock = 0, fps = 0;
+let dynamicClock = 0;
+let prevFrame = 0;
+
+function normalize(v){
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0]/l, v[1]/l, v[2]/l];
+}
+function cross(a, b){
+  return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+}
+function updateCamera(now){
+  const dt = Math.min(0.05, (now - lastNow) / 1000);
+  lastNow = now;
+  if (auto) cam.theta += dt * 0.11;
+  cam.dist += (cam.tdist - cam.dist) * Math.min(1, dt * 6);
+  cam.phi = Math.max(-1.32, Math.min(1.32, cam.phi));
+  time += dt * timeScale;
+
+  const cp = [
+    Math.cos(cam.phi) * Math.cos(cam.theta) * cam.dist,
+    Math.sin(cam.phi) * cam.dist,
+    Math.cos(cam.phi) * Math.sin(cam.theta) * cam.dist
+  ];
+  let fwd = normalize([-cp[0], -cp[1], -cp[2]]);
+  let upRef = Math.abs(fwd[1]) > 0.94 ? [0,0,1] : [0,1,0];
+  const right = normalize(cross(fwd, upRef));
+  const up = cross(right, fwd);
+  return {cp, fwd, right, up};
+}
+
+function renderScene(camData){
+  gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo.fb);
+  gl.viewport(0, 0, sceneW, sceneH);
+  gl.useProgram(sceneProg);
+  gl.uniform3fv(u(sceneProg,"uCamPos"), new Float32Array(camData.cp));
+  gl.uniform3fv(u(sceneProg,"uRight"), new Float32Array(camData.right));
+  gl.uniform3fv(u(sceneProg,"uUp"), new Float32Array(camData.up));
+  gl.uniform3fv(u(sceneProg,"uFwd"), new Float32Array(camData.fwd));
+  gl.uniform2f(u(sceneProg,"uRes"), sceneW, sceneH);
+  gl.uniform1f(u(sceneProg,"uTime"), time);
+  gl.uniform1f(u(sceneProg,"uFov"), cam.fov);
+  drawQuad(sceneProg);
+}
+
+function bloomPasses(){
+  gl.useProgram(brightProg);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bloomA.fb);
+  gl.viewport(0, 0, bloomA.w, bloomA.h);
+  bindTex(0, sceneFbo.tex);
+  gl.uniform1i(u(brightProg,"uTex"), 0);
+  drawQuad(brightProg);
+
+  gl.useProgram(blurProg);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bloomB.fb);
+  gl.viewport(0, 0, bloomB.w, bloomB.h);
+  bindTex(0, bloomA.tex);
+  gl.uniform1i(u(blurProg,"uTex"), 0);
+  gl.uniform2f(u(blurProg,"uDir"), 1, 0);
+  drawQuad(blurProg);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bloomA.fb);
+  gl.viewport(0, 0, bloomA.w, bloomA.h);
+  bindTex(0, bloomB.tex);
+  gl.uniform2f(u(blurProg,"uDir"), 0, 1);
+  drawQuad(blurProg);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bloomC.fb);
+  gl.viewport(0, 0, bloomC.w, bloomC.h);
+  bindTex(0, bloomA.tex);
+  gl.uniform2f(u(blurProg,"uDir"), 1, 0);
+  drawQuad(blurProg);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bloomD.fb);
+  gl.viewport(0, 0, bloomD.w, bloomD.h);
+  bindTex(0, bloomC.tex);
+  gl.uniform2f(u(blurProg,"uDir"), 0, 1);
+  drawQuad(blurProg);
+}
+
+function finalPass(){
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, cw, ch);
+  gl.useProgram(finalProg);
+  bindTex(0, sceneFbo.tex);
+  bindTex(1, bloomA.tex);
+  bindTex(2, bloomD.tex);
+  gl.uniform1i(u(finalProg,"uScene"), 0);
+  gl.uniform1i(u(finalProg,"uBloom"), 1);
+  gl.uniform1i(u(finalProg,"uBloom2"), 2);
+  gl.uniform2f(u(finalProg,"uRes"), cw, ch);
+  gl.uniform1f(u(finalProg,"uTime"), time);
+  gl.uniform1f(u(finalProg,"uExposure"), 1.18);
+  drawQuad(finalProg);
+}
+
+function frame(now){
+  const frameMs = prevFrame ? Math.min(80, now - prevFrame) : 16;
+  prevFrame = now;
+  const camData = updateCamera(now);
+  renderScene(camData);
+  bloomPasses();
+  finalPass();
+
+  frames++;
+  if (fpsClock === 0){
+    fpsClock = now;
+  } else if (now - fpsClock >= 500){
+    fps = Math.round(frames * 1000 / (now - fpsClock));
+    frames = 0;
+    fpsClock = now;
+  }
+
+  dynamicClock += 1;
+  if (dynamicClock % 48 === 0){
+    if (frameMs < 24 && renderScale < 0.86) renderScale = Math.min(0.86, renderScale + 0.03);
+    else if (frameMs > 42 && renderScale > 0.42) renderScale = Math.max(0.42, renderScale - 0.03);
+  }
+
+  const loading = document.getElementById("loading");
+  if (loading && !loading.classList.contains("done")) loading.classList.add("done");
+
+  if (now - lastTelemetry > 220){
+    const az = ((cam.theta * 180 / Math.PI) % 360 + 360) % 360;
+    const el = cam.phi * 180 / Math.PI;
+    document.getElementById("fpsVal").textContent = fps || "60";
+    document.getElementById("azVal").textContent = az.toFixed(1) + "°";
+    document.getElementById("elVal").textContent = el.toFixed(1) + "°";
+    document.getElementById("rVal").textContent = cam.dist.toFixed(1) + " Rg";
+    lastTelemetry = now;
+  }
+  requestAnimationFrame(frame);
+}
+let lastTelemetry = 0;
+let lastPinch = 0;
+
+window.addEventListener("resize", resize);
+resize();
+
+const pointers = new Map();
+canvas.addEventListener("pointerdown", (e) => {
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (pointers.size === 1){
+    dragging = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    canvas.classList.add("dragging");
+  } else if (pointers.size === 2){
+    dragging = false;
+  }
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (pointers.size === 2){
+    const pts = [...pointers.values()];
+    const d1 = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    if (lastPinch > 0 && d1 > 0){
+      cam.tdist = Math.max(5.2, Math.min(24, cam.tdist * lastPinch / d1));
+    }
+    lastPinch = d1;
+    return;
+  }
+  const p = pointers.get(e.pointerId);
+  if (dragging && p){
+    const dx = e.clientX - p.x;
+    const dy = e.clientY - p.y;
+    cam.theta -= dx * 0.0052;
+    cam.phi += dy * 0.0052;
+    pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  }
+});
+function endPointer(e){
+  pointers.delete(e.pointerId);
+  if (pointers.size === 0){
+    dragging = false;
+    lastPinch = 0;
+    canvas.classList.remove("dragging");
+  }
+}
+canvas.addEventListener("pointerup", endPointer);
+canvas.addEventListener("pointercancel", endPointer);
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  cam.tdist = Math.max(5.2, Math.min(24, cam.tdist * Math.exp(e.deltaY * 0.0012)));
+}, {passive:false});
+canvas.addEventListener("dblclick", () => {
+  cam.theta = -0.62;
+  cam.phi = 0.30;
+  cam.tdist = 8.4;
+});
+window.addEventListener("keydown", (e) => {
+  if (e.code === "Space"){
+    e.preventDefault();
+    toggleAuto();
+  } else if (e.key === "r" || e.key === "R"){
+    cam.theta = -0.62;
+    cam.phi = 0.30;
+    cam.tdist = 8.4;
+  }
+});
+
+const autoBtn = document.getElementById("autoBtn");
+function toggleAuto(){
+  auto = !auto;
+  autoBtn.classList.toggle("active", auto);
+}
+autoBtn.addEventListener("click", toggleAuto);
+document.getElementById("resetBtn").addEventListener("click", () => {
+  cam.theta = -0.62;
+  cam.phi = 0.30;
+  cam.tdist = 8.4;
+});
+document.getElementById("timeRange").addEventListener("input", (e) => {
+  timeScale = parseFloat(e.target.value);
+});
+
+canvas.addEventListener("webglcontextlost", (e) => {
+  e.preventDefault();
+});
+canvas.addEventListener("webglcontextrestored", () => {
+  location.reload();
+});
+
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
